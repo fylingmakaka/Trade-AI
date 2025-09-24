@@ -1,0 +1,15 @@
+// @version=5
+indicator('Trade.AI Scanner v1', overlay=false)
+
+sym = input.string('BINANCE:BTCUSDT', 'Symbol for quick test')
+res = input.timeframe('60', 'Resolution')
+
+[s_open, s_high, s_low, s_close] = request.security(sym, res, [open, high, low, close])
+
+// Simple momentum score
+s_rsi = ta.rsi(s_close, 14)
+score = (s_close > ta.sma(s_close, 50) ? 1 : 0) + (s_rsi > 55 ? 1 : 0)
+
+plot(score, title='Score', style=plot.style_columns)
+
+alertcondition(score >= 2, title='Scanner: High Score', message='{"scanner":"high","symbol":"'+sym+'","score":'+str.tostring(score)+'}')

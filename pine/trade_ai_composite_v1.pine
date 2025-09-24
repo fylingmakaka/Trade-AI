@@ -1,0 +1,58 @@
+//@version=5
+indicator("Trade.AI — Composite Signal v1", overlay=true, max_boxes_count=200)
+
+// Parameters (user-adjustable)
+lenEMA = input.int(50, "EMA Length")
+lenFastEMA = input.int(9, "Fast EMA")
+rsiLen = input.int(14, "RSI Length")
+atrLen = input.int(14, "ATR Length")
+rsiThresh = input.int(55, "RSI Threshold")
+volMultiplier = input.float(1.5, "Volatility Multiplier")
+
+// Core signals
+ema = ta.ema(close, lenEMA)
+fastema = ta.ema(close, lenFastEMA)
+rsi = ta.rsi(close, rsiLen)
+atr = ta.atr(atrLen)
+
+// Trend strength (composite)
+trendUp = fastema > ema and rsi > rsiThresh
+trendDown = fastema < ema and rsi < (100 - rsiThresh)
+
+// Volatility filter (only take trades when ATR above recent mean*multiplier)
+atrMean = ta.sma(atr, 50)
+volOK = atr > atrMean * volMultiplier
+
+// Momentum confirmation — MACD
+[macdLine, signalLine, _] = ta.macd(close, 12, 26, 9)
+macdBull = macdLine > signalLine
+macdBear = macdLine < signalLine
+
+buy = trendUp and macdBull and volOK
+sell = trendDown and macdBear and volOK
+
+// Plotting signals
+plotshape(buy, title='Buy', location=location.belowbar, color=color.new(color.green, 0), style=shape.labelup, text='BUY')
+plotshape(sell, title='Sell', location=location.abovebar, color=color.new(color.red, 0), style=shape.labeldown, text='SELL')
+
+// Risk levels
+riskMultiplier = input.float(1.5, 'Stop ATR Multiplier')
+longStop = close - riskMultiplier * atr
+longTarget = close + riskMultiplier * atr * 2
+shortStop = close + riskMultiplier * atr
+shortTarget = close - riskMultiplier * atr * 2
+
+plot(longStop, title='Long Stop', style=plot.style_linebr, color=color.new(color.red, 80))
+plot(longTarget, title='Long Target', style=plot.style_linebr, color=color.new(color.green, 80))
+plot(shortStop, title='Short Stop', style=plot.style_linebr, color=color.new(color.red, 80))
+plot(shortTarget, title='Short Target', style=plot.style_linebr, color=color.new(color.green, 80))
+
+// Alert conditions (for webhook integration)
+alertcondition(buy, title='TradeAI Buy Signal', message='{"signal":"buy","price":{{close}},"time":{{time}}}')
+alertcondition(sell, title='TradeAI Sell Signal', message='{"signal":"sell","price":{{close}},"time":{{time}}}')
+
+// Small info box
+var label info = na
+if barstate.islast
+    label.delete(info)
+    info := label.new(bar_index, high, 'Trade.AI Composite v1', xloc.bar_index, yloc.abovebar, style=label.style_label_left)
